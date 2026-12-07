@@ -1,0 +1,9 @@
+{
+  "levels":{"training":{"min_seconds":30,"rewards":{"energy":50,"coins":25,"gems":1}}},
+  "gem_packs":{"small":100},
+  "banners":{"winter-stars":"event","spring-stars":"event"},
+  "seasons":{"winter":{
+    "start":"2026-01-01T00:00:00Z","end":"2026-02-01T00:00:00Z","pass_cost_gems":100,
+    "tiers":{"free":{"1":{"coins":25}},"premium":{"1":{"energy":50}}}
+  }}
+}

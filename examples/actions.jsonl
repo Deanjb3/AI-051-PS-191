@@ -1,0 +1,13 @@
+{"player_id":"A","timestamp":"2026-01-01T00:00:00Z","type":"daily_claim"}
+{"player_id":"A","timestamp":"2026-01-01T00:00:00Z","type":"earn_xp","payload":{"season":"winter","amount":1000}}
+{"player_id":"B","timestamp":"2026-01-01T00:00:00Z","type":"pull","payload":{"banner":"winter-stars","count":10}}
+{"player_id":"A","timestamp":"2026-01-01T00:00:00Z","type":"buy_pass","payload":{"season":"winter"}}
+{"player_id":"A","timestamp":"2026-01-01T00:00:00Z","type":"claim_tier","payload":{"season":"winter","track":"premium","tier":1}}
+{"player_id":"A","timestamp":"2026-01-01T00:00:00Z","type":"buy_gems","payload":{"pack":"small"}}
+{"player_id":"A","timestamp":"2026-01-01T00:00:00Z","type":"convert","payload":{"from":"gems","to":"coins","amount":10}}
+{"player_id":"A","timestamp":"2026-01-01T00:00:01Z","type":"play_level","payload":{"level":"training","outcome":"complete","duration_seconds":29}}
+{"player_id":"A","timestamp":"2026-01-01T00:00:02Z","type":"play_level","payload":{"level":"training","outcome":"complete","duration_seconds":29}}
+{"player_id":"A","timestamp":"2026-01-01T00:00:03Z","type":"play_level","payload":{"level":"training","outcome":"complete","duration_seconds":29}}
+{"player_id":"A","timestamp":"2026-01-01T00:00:04Z","type":"pull","payload":{"banner":"winter-stars","count":1}}
+{"player_id":"B","timestamp":"2026-01-01T00:00:00Z","type":"pull","payload":{"banner":"winter-stars","count":1}}
+{"player_id":"A","timestamp":"2026-01-02T00:00:03Z","type":"pull","payload":{"banner":"spring-stars","count":1}}

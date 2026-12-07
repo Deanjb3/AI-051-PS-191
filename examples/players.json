@@ -1,0 +1,4 @@
+[
+  {"player_id":"A","offset_minutes":330,"start_time":"2026-01-01T00:00:00Z","energy":119,"coins":0,"gems":200,"premium_seasons":[]},
+  {"player_id":"B","offset_minutes":-300,"start_time":"2026-01-01T00:00:00Z","energy":6,"coins":10,"gems":1599,"premium_seasons":["winter"]}
+]
