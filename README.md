@@ -45,3 +45,7 @@ The example command file exercises all eight action types. A `play_level` comman
 `Engine(players, catalog, rng, adapter=Rewards)` constructs the reward adapter once per replay. The adapter exposes its action names, initializes progression with `register(owned)`, validates payloads through `validate(action, data)`, and handles them through `apply(action, data, player, now, position)`. The working player supplies the ID, UTC offset, settled wallet and progression state. Its wallet exposes `credit` and `debit_gems`.
 
 Handlers return an `Outcome` with status, rule IDs, reasons and ordered audit rows. The engine publishes the working state for accepted and flagged outcomes. A handler can reject by returning a rejected outcome or raising `Rejected`. Implementations must validate eligibility and funding before drawing, and restore the shared stream if a batch cannot finish. Progression implements `summary()` for ledger snapshots.
+
+## Standalone Person 2 implementation
+
+The [standalone rewards module](person_2_rewards/README.md) includes its own demo and tests. Run its commands from inside that directory. The replay engine continues to use the repository-root implementation, which has a different adapter interface.
