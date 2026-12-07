@@ -35,4 +35,4 @@ Adapt wallet.apply(player, delta) to the engine's checked operations. Apply all 
 - Pity and featured guarantees follow player and banner type. Pull number counts within the five-star cycle. Sequence and batch index start at one. Input position is preserved.
 - Seasons include the start and exclude the end. Prices and rewards use integer wallet units. Outcomes identify rarity and featured status. No item catalog or item selection rules were provided.
 
-The shared engine, official replay examples and evaluator format were absent from this folder. Compare the above decisions and the demo ledger against those inputs when available.
+The [replay adapter](../rewards.py) connects these handlers to the [shared engine](../replay.py). The two-player example exercises the combined CLI. Comparison against the official season and evaluator output is pending availability of those files.

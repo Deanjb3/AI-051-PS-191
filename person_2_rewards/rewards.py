@@ -156,12 +156,12 @@ def roll(pity, rng, cutoff):
 
 class Rewards:
     def __init__(self, wallet: Wallet, rng, seasons=None, *, players=None,
-                 cutoff: Callable = four_cutoff):
+                 cutoff: Callable = four_cutoff, audit=None):
         self.wallet, self.rng = wallet, rng
         self.seasons = seasons or {}
         self.players = {} if players is None else players
         self.cutoff = cutoff
-        self.audit = []
+        self.audit = [] if audit is None else audit
 
     def register(self, player, premium_seasons=()):
         owned = set(premium_seasons)

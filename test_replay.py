@@ -8,7 +8,7 @@ import unittest
 
 from economy import InvalidInput, Wallet, instant
 from replay import Engine, load_json
-from rewards import Pity, StreamExhausted
+from rewards import StreamExhausted
 
 
 ROOT = Path(__file__).resolve().parent
@@ -146,11 +146,25 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(self.engine.players["A"].snapshot(), before)
         self.assertEqual(self.pull()[1][0]["stars"], 3)
 
+    def test_shared_handler_audit_matches_published_pulls(self):
+        self.setup_game(draws=[0.99, 0.001, 0.7, 0.04])
+        self.pull(pid="B", count=10)  # rejected before the first draw
+        published = self.pull()[1] + self.pull(pid="B")[1]
+        published += self.act("pull", banner="spring-stars", count=1)[1]
+        raw = self.engine.features.audit
+        self.assertEqual([r["sequence"] for r in raw], [1, 2, 3])
+        self.assertEqual([(r["player"], r["position"], r["stars"]) for r in raw],
+                         [(r["player_id"], r["position"], r["stars"]) for r in published])
+        self.assertEqual([r["pull"] for r in published], [1, 1, 2])
+
     def test_pity_guarantees_and_batch_equivalence(self):
         draws = [0.999] * 5 + [0.7, 0.001] + [0.999] * 5
         def prime():
-            self.setup_game(draws=draws)
-            self.engine.players["A"].progress.pity["event"] = Pity(85, 5, False, 85)
+            self.setup_game(gems=20000, draws=[0.999] * 85 + draws)
+            for _ in range(8):
+                self.pull(count=10)
+            for _ in range(5):
+                self.pull()
         prime()
         rows = self.pull(count=10)[1]
         end = self.engine.players["A"].snapshot()

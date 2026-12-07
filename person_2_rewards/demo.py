@@ -1,7 +1,10 @@
 """Small local replay with illustrative season data."""
 import json
 from datetime import datetime, timedelta, timezone
-from rewards import Action, Draws, MemoryWallet, Rewards, Season
+if __package__:
+    from .rewards import Action, Draws, MemoryWallet, Rewards, Season
+else:
+    from rewards import Action, Draws, MemoryWallet, Rewards, Season
 
 
 def main():

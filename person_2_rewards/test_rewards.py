@@ -2,7 +2,10 @@ import json
 import math
 import unittest
 from datetime import datetime, timedelta, UTC
-from rewards import Action, Draws, MemoryWallet, Pity, Rewards, Season, four_cutoff
+if __package__:
+    from .rewards import Action, Draws, MemoryWallet, Pity, Rewards, Season, four_cutoff
+else:
+    from rewards import Action, Draws, MemoryWallet, Pity, Rewards, Season, four_cutoff
 
 START = datetime(2026, 1, 1, tzinfo=UTC)
 END = START + timedelta(days=60)

@@ -1,83 +1,74 @@
-"""Default implementation of the progression handler interface."""
+"""Adapt the replay catalog, working wallet and output format to Person 2's handlers."""
 
 from dataclasses import dataclass, field
-from datetime import date, timedelta
-import random
+from datetime import timedelta
 
 from economy import InvalidInput, Outcome, Rejected, instant, integer, key, mapping, reward
+from person_2_rewards import rewards as core
 
 
 class StreamExhausted(ValueError):
     pass
 
 
-class ReplayRng:
+class ReplayRng(core.Draws):
     def __init__(self, spec):
         mapping(spec, "rng")
-        self.index = 0
-        self.source = None
-        self.draws = None
         if set(spec) == {"seed"} and type(spec["seed"]) is int:
-            self.source = random.Random(spec["seed"])
+            super().__init__(spec["seed"])
         elif set(spec) == {"draws"} and isinstance(spec["draws"], list):
-            self.draws = spec["draws"]
-            if any(type(v) not in (int, float) or not 0 <= v < 1 for v in self.draws):
+            draws = spec["draws"]
+            if any(type(v) not in (int, float) or not 0 <= v < 1 for v in draws):
                 raise InvalidInput("draws must be numbers in [0, 1)")
+            super().__init__(script=draws)
         else:
             raise InvalidInput("rng requires an integer seed or an array of draws")
 
     def draw(self):
-        if self.source is not None:
-            return self.source.random()
-        if self.index == len(self.draws):
+        if self.script is not None and self.index == len(self.script):
             raise StreamExhausted("scripted RNG exhausted")
-        self.index += 1
-        return self.draws[self.index - 1]
-
-    def checkpoint(self):
-        return self.source.getstate() if self.source else self.index
-
-    def restore(self, checkpoint):
-        if self.source:
-            self.source.setstate(checkpoint)
-        else:
-            self.index = checkpoint
+        return super().draw()
 
 
 @dataclass
-class Pity:
-    since_five: int = 0
-    since_four: int = 0
-    guaranteed_featured: bool = False
-    pulls: int = 0
-
-
-@dataclass
-class SeasonState:
-    premium: bool = False
-    xp: int = 0
-    free_claims: set = field(default_factory=set)
-    premium_claims: set = field(default_factory=set)
-
-
-@dataclass
-class Progress:
-    last_day: date | None = None
-    forgiven: date | None = None
-    streak: int = 0
-    pity: dict = field(default_factory=dict)
-    seasons: dict = field(default_factory=dict)
+class Progress(core.Player):
+    pulls: dict[str, int] = field(default_factory=dict)
 
     def summary(self):
         return {
             "streak_day": self.streak,
-            "pity": {name: vars(p).copy() for name, p in sorted(self.pity.items())},
+            "pity": {
+                name: {"since_five": p.since_five, "since_four": p.since_four_plus,
+                       "guaranteed_featured": p.guaranteed_featured, "pulls": self.pulls[name]}
+                for name, p in sorted(self.pity.items())
+            },
             "seasons": {
-                name: {"xp": s.xp, "premium": s.premium, "free_claims": sorted(s.free_claims),
-                       "premium_claims": sorted(s.premium_claims)}
-                for name, s in sorted(self.seasons.items())
+                name: {"xp": s.xp, "premium": s.premium, "free_claims": sorted(s.claimed["free"]),
+                       "premium_claims": sorted(s.claimed["premium"])}
+                for name, s in sorted(self.passes.items())
             },
         }
+
+
+class WorkingWallet:
+    def __init__(self, player, now, debit_rule):
+        self.player = player
+        self.now = now
+        self.debit_rule = debit_rule
+
+    def apply(self, player_id, delta):
+        if player_id != self.player.id:
+            raise ValueError("reward handler used a different player's wallet")
+        wallet = self.player.wallet
+        # The replay catalog prices purchases in gems. Credits can use any wallet currency.
+        credits = delta.copy()
+        if credits.get("gems", 0) < 0:
+            try:
+                wallet.debit_gems(-credits.pop("gems"), self.debit_rule)
+            except Rejected:
+                return False
+        wallet.credit(credits, self.now)
+        return True
 
 
 class Rewards:
@@ -85,6 +76,7 @@ class Rewards:
 
     def __init__(self, catalog, rng):
         self.rng = ReplayRng(rng)
+        self.audit = []
         self.banners = {name: key(kind, "banner type") for name, kind in
                         mapping(catalog.get("banners", {}), "banners").items()}
         self.seasons = {}
@@ -97,16 +89,18 @@ class Rewards:
             for track, rows in mapping(spec.get("tiers"), "tiers").items():
                 if track not in ("free", "premium"):
                     raise InvalidInput("unknown tier track")
+                tiers[track] = {}
                 for tier, amounts in mapping(rows, "tier rewards").items():
                     if tier not in {str(i) for i in range(1, 51)}:
                         raise InvalidInput("invalid tier number in catalog")
-                    tiers[track, int(tier)] = reward(amounts)
-            self.seasons[name] = (start, end, integer(spec.get("pass_cost_gems"), "pass cost"), tiers)
+                    tiers[track][int(tier)] = reward(amounts)
+            price = integer(spec.get("pass_cost_gems"), "pass cost")
+            self.seasons[name] = core.Season(start, end, {"gems": price}, tiers)
 
     def register(self, owned):
         if not isinstance(owned, list) or any(type(s) is not str or s not in self.seasons for s in owned):
             raise InvalidInput("invalid premium_seasons")
-        return Progress(seasons={name: SeasonState(name in owned) for name in self.seasons})
+        return Progress(passes={name: core.Pass(premium=name in owned) for name in self.seasons})
 
     def validate(self, action, data):
         if action == "daily_claim":
@@ -124,82 +118,47 @@ class Rewards:
             integer(data.get("amount"), "XP", 1)
         if action == "claim_tier":
             tier = integer(data.get("tier"), "tier", 1, 50)
-            if (key(data.get("track"), "track"), tier) not in self.seasons[season][3]:
+            track = key(data.get("track"), "track")
+            if tier not in self.seasons[season].rewards.get(track, {}):
                 raise InvalidInput("unknown tier reward")
 
     def apply(self, action, data, player, now, position):
-        state = player.progress
+        # Scope mutations to the engine's working copy. RNG and audit ordering span the replay.
+        wallet = WorkingWallet(player, now, "BR-07" if action == "pull" else "BR-08")
+        handlers = core.Rewards(wallet, self.rng, self.seasons,
+                                players={player.id: player.progress}, audit=self.audit)
+        ctx = core.Action(player.id, now, player.offset // timedelta(minutes=1), position)
         if action == "daily_claim":
-            day = (now + player.offset - timedelta(hours=4)).date()
-            gap = (day - state.last_day).days if state.last_day else None
-            if gap == 0:
-                raise Rejected("daily reward already claimed", "BR-03")
-            forgive = gap == 2 and (state.forgiven is None or (day - state.forgiven).days >= 30)
-            if forgive:
-                state.forgiven = day
-            state.streak = state.streak % 7 + 1 if gap == 1 or forgive else 1
-            state.last_day = day
-            daily = (100, 150, 200, 250, 300, 400, 50)
-            currency = "gems" if state.streak == 7 else "coins"
-            player.wallet.credit({currency: daily[state.streak - 1]}, now)
-            return Outcome("accepted", ["BR-03"])
-        if action == "pull":
-            return self.pull(data, player, position)
-        season = data["season"]
-        start, end, price, tiers = self.seasons[season]
-        if not start <= now < end:
-            raise Rejected("season inactive", "BR-08")
-        s = state.seasons[season]
-        if action == "earn_xp":
-            s.xp += data["amount"]
+            result = handlers.daily_claim(ctx)
+        elif action == "pull":
+            banner = data["banner"]
+            result = handlers.pull(ctx, banner, self.banners[banner], data["count"])
+        elif action == "earn_xp":
+            result = handlers.earn_xp(ctx, data["season"], data["amount"])
         elif action == "buy_pass":
-            if s.premium:
-                raise Rejected("pass already owned", "BR-08")
-            player.wallet.debit_gems(price, "BR-08")
-            s.premium = True
+            result = handlers.purchase_pass(ctx, data["season"])
         else:
-            track, tier = data["track"], data["tier"]
-            if tier > s.xp // 1000 or (track == "premium" and not s.premium):
-                raise Rejected("tier locked", "BR-08")
-            claims = s.premium_claims if track == "premium" else s.free_claims
-            if tier in claims:
-                raise Rejected("tier already claimed", "BR-08")
-            player.wallet.credit(tiers[track, tier], now)
-            claims.add(tier)
-        return Outcome("accepted", ["BR-08"])
+            result = handlers.claim_tier(ctx, data["season"], data["track"], data["tier"])
 
-    def pull(self, data, player, position):
-        count, banner = data["count"], data["banner"]
-        player.wallet.debit_gems(160 * count, "BR-07")
-        p = player.progress.pity.setdefault(self.banners[banner], Pity())
+        rules = result["rules"]
+        if result["status"] == "rejected":
+            reasons = {"wallet": "insufficient gems", "inactive_season": "season inactive",
+                       "already_owned": "pass already owned", "locked_tier": "tier locked",
+                       "premium_required": "tier locked", "duplicate": "tier already claimed"}
+            if action == "daily_claim":
+                reasons["duplicate"] = "daily reward already claimed"
+            reason = result["reason"]
+            return Outcome("rejected", rules, [reasons.get(reason, reason)])
+
         rows = []
-        checkpoint = self.rng.checkpoint()
-        try:
-            for _ in range(count):
-                cycle = p.since_five + 1
-                rate = 10000 if cycle >= 90 else 60 + 600 * max(0, cycle - 73)
-                # Preserve the base 4:3 odds among the outcomes left after 5-star pity.
-                four_cutoff = (rate * 9940 + (10000 - rate) * 510) / 99400000
-                roll = self.rng.draw()
-                featured = None
-                if roll < rate / 10000:
-                    stars = 5
-                    featured = p.guaranteed_featured or self.rng.draw() < 0.5
-                    p.guaranteed_featured = not featured
-                elif p.since_four >= 9 or roll < four_cutoff:
-                    stars = 4
-                else:
-                    stars = 3
-                p.since_five = 0 if stars == 5 else cycle
-                p.since_four = 0 if stars >= 4 else p.since_four + 1
-                p.pulls += 1
-                rows.append({"position": position, "player_id": player.id, "banner": banner,
-                             "pull": p.pulls, "cycle": cycle, "five_star_rate_bp": rate,
-                             "stars": stars, "featured": featured})
-        except StreamExhausted:
-            self.rng.restore(checkpoint)
-            raise
-        rules = ["BR-04", "BR-05", "BR-07"]
-        if any(row["stars"] == 5 for row in rows):
-            rules.insert(2, "BR-06")
+        for row in result["audit"]:
+            kind = row["banner_type"]
+            total = player.progress.pulls.get(kind, 0) + 1
+            player.progress.pulls[kind] = total
+            rows.append({"position": row["position"], "player_id": row["player"],
+                         "banner": row["banner"], "pull": total, "cycle": row["pull_number"],
+                         "five_star_rate_bp": round(row["effective_rate"] * 10000),
+                         "stars": row["stars"], "featured": row["featured"]})
+        if rows and all(row["featured"] is None for row in rows):
+            rules = [rule for rule in rules if rule != "BR-06"]
         return Outcome("accepted", rules, audits=rows)

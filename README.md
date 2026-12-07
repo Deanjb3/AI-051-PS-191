@@ -5,7 +5,7 @@ This command-line replay engine reconstructs a player's wallet and progression f
 ## Review the project
 
 - Read the requirements for the [replay engine and wallet](PERSON_1_ENGINE.md) and the [reward system](PERSON_2_REWARDS.md).
-- Follow an action from the [command-line entry point](replay.py) through the [wallet](economy.py) or [reward handlers](rewards.py).
+- Follow an action from the [command-line entry point](replay.py) through the [wallet](economy.py). For daily, gacha and season actions, the [replay adapter](rewards.py) calls [Person 2's reward handlers](person_2_rewards/rewards.py).
 - Compare the [two-player command file](examples/actions.jsonl) with the [sample player ledger](ledger.jsonl) and [pull audit](gacha.jsonl). At position 11, player A attempts a pull while frozen. The first audit row belongs to player B at position 12.
 - Run the [test suite](test_replay.py) to check wallet rules, clock and freeze boundaries, RNG consumption, and deterministic output.
 
@@ -46,6 +46,8 @@ The example command file exercises all eight action types. A `play_level` comman
 
 Handlers return an `Outcome` with status, rule IDs, reasons and ordered audit rows. The engine publishes the working state for accepted and flagged outcomes. A handler can reject by returning a rejected outcome or raising `Rejected`. Implementations must validate eligibility and funding before drawing, and restore the shared stream if a batch cannot finish. Progression implements `summary()` for ledger snapshots.
 
-## Standalone Person 2 implementation
+## Reward integration and standalone demo
 
-The [standalone rewards module](person_2_rewards/README.md) includes its own demo and tests. Run its commands from inside that directory. The replay engine continues to use the repository-root implementation, which has a different adapter interface.
+The CLI and the [standalone demo](person_2_rewards/README.md) execute the same reward rules. The adapter binds each action to the engine's working wallet and progression state. All players share one RNG and ordered pull history. The adapter translates each committed pull into the CLI's audit format, preserving both the player's total pulls for that banner type and the current 5-star pity cycle.
+
+Run `python -B -m unittest -v` from the repository root to execute both suites. Run `python -B -m person_2_rewards.demo` for the standalone rewards example.
