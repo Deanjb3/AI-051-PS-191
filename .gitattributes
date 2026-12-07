@@ -1,0 +1,2 @@
+# Preserve the replay writer's LF line endings in checked-out reference outputs.
+*.jsonl text eol=lf

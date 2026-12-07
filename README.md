@@ -1,6 +1,17 @@
-# PS-191 replay engine
+# AI-051-PS-191
 
-Run the two-player example from this directory with Python 3.11 or newer. Both output paths are overwritten on a successful replay.
+This command-line replay engine reconstructs a player's wallet and progression from a sequence of game actions. It writes a ledger entry for every action and an audit entry for every completed gacha pull.
+
+## Review the project
+
+- Read the requirements for the [replay engine and wallet](PERSON_1_ENGINE.md) and the [reward system](PERSON_2_REWARDS.md).
+- Follow an action from the [command-line entry point](replay.py) through the [wallet](economy.py) or [reward handlers](rewards.py).
+- Compare the [two-player command file](examples/actions.jsonl) with the [sample player ledger](ledger.jsonl) and [pull audit](gacha.jsonl). At position 11, player A attempts a pull while frozen. The first audit row belongs to player B at position 12.
+- Run the [test suite](test_replay.py) to check wallet rules, clock and freeze boundaries, RNG consumption, and deterministic output.
+
+## Run locally
+
+Run these commands from the repository root with Python 3.11 or newer. The engine uses the Python standard library. A successful replay overwrites the two sample output files.
 
 ```powershell
 python replay.py --players examples/players.json --catalog examples/catalog.json --rng examples/rng.json --actions examples/actions.jsonl --ledger ledger.jsonl --gacha gacha.jsonl
