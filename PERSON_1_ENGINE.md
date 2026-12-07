@@ -2,6 +2,12 @@
 
 **PS-191 implementation plan.** Own the command-line entry point, player registration, action processing, balances, level play, abuse checks and player ledger. [Person 2](PERSON_2_REWARDS.md) owns daily claims, gacha and season progression.
 
+## Review the Person 1 contribution
+
+The [replay engine](replay.py) owns the action clock, level attempts, freeze windows, conversion quota and ledger commits. The [wallet](economy.py) settles energy and applies checked balance changes for both the engine and reward handlers.
+
+Run `python -B -m unittest -v test_replay` from the repository root. In the [example ledger](ledger.jsonl), positions 8 through 10 show three flagged attempts and their six-energy costs. Position 11 records the frozen pull. The [pull audit](gacha.jsonl) begins at position 12, when player B uses the first draw.
+
 ## Implement the replay path
 
 1. Read the player, RNG and action files. Register each player's ID, fixed timezone offset, starting energy, coins, gems and pass ownership. Initialize Person 2's player state with the supplied ownership. Send the supplied RNG input to Person 2's adapter once per replay.
