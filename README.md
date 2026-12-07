@@ -4,6 +4,8 @@ This command-line replay engine reconstructs a player's wallet and progression f
 
 ## Review the project
 
+The [design document](output/pdf/PS-191-design.pdf) contains the class diagram, player state diagram, module ownership and BR-01 through BR-11. The [decision log](DECISIONS.md) explains the implementation choices.
+
 - Read the requirements for the [replay engine and wallet](PERSON_1_ENGINE.md) and the [reward system](PERSON_2_REWARDS.md).
 - Follow an action from the [command-line entry point](replay.py) through the [wallet](economy.py). For daily, gacha and season actions, the [replay adapter](rewards.py) calls [Person 2's reward handlers](person_2_rewards/rewards.py).
 - Compare the [two-player command file](examples/actions.jsonl) with the [sample player ledger](ledger.jsonl) and [pull audit](gacha.jsonl). At position 11, player A attempts a pull while frozen. The first audit row belongs to player B at position 12.
@@ -17,6 +19,8 @@ Run these commands from the repository root with Python 3.11 or newer. The engin
 python replay.py --players examples/players.json --catalog examples/catalog.json --rng examples/rng.json --actions examples/actions.jsonl --ledger ledger.jsonl --gacha gacha.jsonl
 python -B -m unittest -v
 ```
+
+With pytest installed, run the complete test suite with `python -m pytest -q`. Both runners discover the engine tests and the standalone reward tests. The CLI regression also compares both generated files byte for byte with the stored example outputs.
 
 ## Replay files
 
@@ -34,6 +38,7 @@ The example command file exercises all eight action types. A `play_level` comman
 ## Snapshots and timing choices
 
 - Each action produces a ledger row with its input position, disposition, rule IDs, reasons and committed player snapshot. An unknown player has a null snapshot. Rejection preserves the last committed state and clock. A flagged completion commits its attempt cost and flag. Both abuse predicates produce one flag for that completion.
+- Invalid timestamps carry BR-11. Invalid payloads carry the action's rule ID, such as BR-07 for an invalid pull count. The input code `INPUT` covers malformed envelopes, unknown players and unknown action types.
 - Without a start time, the first committed action starts the energy clock. Subsequent actions preserve partial ticks below 120. A final snapshot uses the player's last committed action time.
 - The failure refund includes exactly 30 seconds. Conversions reset at local midnight. Daily claims reset at 04:00 local time. A forgiven miss advances one streak position, and another forgiveness becomes available 30 game days later.
 - Completion and flag windows exclude the left endpoint and include the current instant. Flagged completions count toward the completion limit. The freeze starts on the third flag and ends exactly 24 hours later. While frozen, all supported economy actions are rejected.

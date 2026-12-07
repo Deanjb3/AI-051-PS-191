@@ -12,6 +12,13 @@ from economy import InvalidInput, Outcome, Rejected, Wallet, instant, integer, k
 from rewards import Progress, Rewards, StreamExhausted
 
 
+PAYLOAD_RULES = {
+    "play_level": "BR-02", "daily_claim": "BR-03", "pull": "BR-07",
+    "buy_pass": "BR-08", "earn_xp": "BR-08", "claim_tier": "BR-08",
+    "buy_gems": "BR-09", "convert": "BR-09",
+}
+
+
 @dataclass
 class Player:
     id: str
@@ -124,6 +131,7 @@ class Engine:
 
     def step(self, raw, position):
         player = None
+        validation_rule = "INPUT"
         record = {"record": "action", "position": position, "player_id": None,
                   "timestamp": None, "type": None}
         try:
@@ -135,8 +143,11 @@ class Engine:
             player = self.players.get(pid)
             if player is None:
                 raise InvalidInput("unknown player")
+            validation_rule = "BR-11"
             now = instant(raw.get("timestamp"))
+            validation_rule = "INPUT"
             action = key(raw.get("type"), "type")
+            validation_rule = PAYLOAD_RULES.get(action, "INPUT")
             data = mapping(raw.get("payload", {}), "payload")
             self.validate(action, data)
             if player.last_action and now < player.last_action:
@@ -153,7 +164,7 @@ class Engine:
             elif result.status != "rejected":
                 raise RuntimeError(f"unknown handler status {result.status}")
         except InvalidInput as exc:
-            result = Outcome("rejected", [], [str(exc)])
+            result = Outcome("rejected", [validation_rule], [str(exc)])
         except Rejected as exc:
             result = Outcome("rejected", list(exc.rules), [str(exc)])
         record.update(status=result.status, rules=result.rules, reasons=result.reasons,

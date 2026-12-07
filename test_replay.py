@@ -146,6 +146,22 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(self.engine.players["A"].snapshot(), before)
         self.assertEqual(self.pull()[1][0]["stars"], 3)
 
+    def test_rejection_ids_identify_the_failed_validation(self):
+        command = {"player_id": "A", "timestamp": START.isoformat(), "type": "daily_claim"}
+        cases = [
+            ({}, "INPUT"), ({**command, "player_id": "absent"}, "INPUT"),
+            ({**command, "timestamp": "invalid"}, "BR-11"), ({**command, "type": "other"}, "INPUT"),
+            ({**command, "type": "pull", "payload": {"banner": "winter-stars", "count": 2}}, "BR-07"),
+        ]
+        for action, rule in (("play_level", "BR-02"), ("daily_claim", "BR-03"), ("pull", "BR-07"),
+                             ("buy_pass", "BR-08"), ("earn_xp", "BR-08"), ("claim_tier", "BR-08"),
+                             ("buy_gems", "BR-09"), ("convert", "BR-09")):
+            cases.append(({**command, "type": action, "payload": []}, rule))
+        for row, rule in cases:
+            with self.subTest(row=row):
+                result, audit = self.engine.step(row, 1)
+                self.assertEqual((result["status"], result["rules"], audit), ("rejected", [rule], []))
+
     def test_shared_handler_audit_matches_published_pulls(self):
         self.setup_game(draws=[0.99, 0.001, 0.7, 0.04])
         self.pull(pid="B", count=10)  # rejected before the first draw
@@ -231,6 +247,7 @@ class ReplayCliTests(unittest.TestCase):
                 return ledger.read_bytes(), gacha.read_bytes()
             first = run()
             self.assertEqual(first, run())
+            self.assertEqual(first, ((ROOT / "ledger.jsonl").read_bytes(), (ROOT / "gacha.jsonl").read_bytes()))
             rows, pulls = [[json.loads(line) for line in data.splitlines()] for data in first]
             self.assertEqual([r["status"] for r in rows[:-2]],
                              ["accepted"] * 2 + ["rejected"] + ["accepted"] * 4 +
